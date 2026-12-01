@@ -50,6 +50,10 @@ struct ShowImporter {
     /// including `episodeType`. Used by both import and backfill; also picks up
     /// newly-aired episodes for shows already tracked.
     static func syncEpisodes(show: Show, detail: TMDBShowDetail, context: ModelContext) async {
+        // Record status + sync time whenever we have the detail (even if the
+        // season fetch fails), so the periodic refresh throttles correctly.
+        show.status = detail.status
+        show.episodesSyncedAt = .now
         guard let seasonNumber = currentSeasonNumber(for: detail),
               let season = try? await TMDBClient.shared.season(showID: detail.id, season: seasonNumber)
         else { return }
@@ -255,5 +259,36 @@ enum MetadataBackfiller {
         }
 
         try? context.save()
+    }
+}
+
+/// Periodically re-syncs episodes for non-ended shows whose data has gone stale,
+/// so newly-aired or newly-announced episodes appear without a version bump.
+/// Runs on launch; each show is refreshed at most once per `refreshInterval`.
+@MainActor
+enum EpisodeRefresher {
+    static let refreshInterval: TimeInterval = 6 * 60 * 60   // 6 hours
+
+    static func run(context: ModelContext) async {
+        guard let shows = try? context.fetch(FetchDescriptor<Show>()) else { return }
+        let cutoff = Date.now.addingTimeInterval(-refreshInterval)
+        let stale = shows.filter { show in
+            guard !isEnded(show.status) else { return false }
+            return (show.episodesSyncedAt ?? .distantPast) < cutoff
+        }
+        guard !stale.isEmpty else { return }
+
+        for show in stale {
+            guard let detail = try? await TMDBClient.shared.showDetails(id: show.tmdbID) else { continue }
+            await ShowImporter.syncEpisodes(show: show, detail: detail, context: context)
+        }
+        try? context.save()
+    }
+
+    private static func isEnded(_ status: String?) -> Bool {
+        switch status?.lowercased() {
+        case "ended", "canceled", "cancelled": return true
+        default: return false   // nil/unknown → refresh (which sets the status)
+        }
     }
 }

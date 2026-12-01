@@ -25,6 +25,7 @@ struct TMDBShowDetail: Decodable, Sendable {
     let seasons: [TMDBSeasonSummary]?
     let lastEpisodeToAir: TMDBEpisode?
     let nextEpisodeToAir: TMDBEpisode?
+    let status: String?
 }
 
 struct TMDBNetwork: Decodable, Sendable {

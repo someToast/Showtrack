@@ -24,6 +24,12 @@ final class Show {
     /// Shows below `ShowImporter.metadataVersion` get (re)backfilled — bumping
     /// that constant re-processes everyone when the selection logic changes.
     var metadataVersion: Int = 0
+    /// TMDB series status ("Returning Series", "Ended", "Canceled", …). Lets the
+    /// periodic refresh skip finished shows.
+    var status: String? = nil
+    /// When this show's episodes were last synced from TMDB; drives the periodic
+    /// refresh so newly-aired/announced episodes appear without a version bump.
+    var episodesSyncedAt: Date? = nil
 
     @Relationship(deleteRule: .cascade, inverse: \Episode.show)
     var episodes: [Episode]? = nil

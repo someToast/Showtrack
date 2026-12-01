@@ -86,6 +86,9 @@ struct HomeView: View {
 
             // Backfill provider/backdrop for shows added before that fetch existed.
             await MetadataBackfiller.run(context: context)
+            // Re-sync episodes for non-ended shows whose data has gone stale, so
+            // upcoming episodes stay current without a metadata-version bump.
+            await EpisodeRefresher.run(context: context)
         }
     }
 
